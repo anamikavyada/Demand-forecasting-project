@@ -24,7 +24,7 @@ The analysis is designed to support decisions such as:
 Historical Retail Sales
         |
         v
-   SQL Server
+   SQL Server / Local File
         |
         v
 Python + Pandas
@@ -38,10 +38,15 @@ Python + Pandas
         +--> Trend & seasonality analysis
         |
         v
-Prophet Forecasting
+Baseline + Prophet
+        |
+        +--> Holdout evaluation
+        |       +--> MAE
+        |       +--> RMSE
+        |       +--> MAPE
         |
         v
-Forecast + Business Insights
+Future Forecast + Prediction Interval
         |
         v
 Inventory Planning Decisions
@@ -68,7 +73,7 @@ The notebook currently processes **8,444 order-line records across 9 columns** i
 
 ### 1. Data ingestion
 
-Sales data is read from SQL Server into a Pandas DataFrame using SQLAlchemy.
+Sales data can be loaded from SQL Server or a local CSV/Excel file. Database and file-system details are kept outside the source code through environment variables.
 
 ### 2. Data preparation
 
@@ -76,37 +81,45 @@ The workflow:
 
 - Converts transaction dates to datetime format.
 - Removes negative quantities representing returns/cancellations from the forecasting dataset.
-- Creates a daily transaction date.
+- Creates a continuous daily demand series.
 - Aggregates quantity at **date + SKU** level.
-- Identifies repeat-selling SKUs.
-- Selects the top 5 SKUs based on total sales volume among eligible SKUs.
+- Requires a minimum amount of SKU history before forecasting.
+- Selects the highest-volume eligible SKU for the automated pipeline.
 
 ### 3. Exploratory analysis
 
 The analysis examines sales behavior over time to identify:
 
 - Overall demand trends.
-- Seasonal fluctuations.
+- Weekly/seasonal fluctuations.
 - High-volume products.
 - Potentially declining products.
 
-### 4. Demand forecasting
+### 4. Forecasting and model evaluation
 
-[Prophet](https://facebook.github.io/prophet/) is used to model time-series demand and capture trend and seasonal components for selected high-volume SKUs.
+The production-style pipeline in `forecasting_pipeline.py` compares a **seasonal-naive baseline** with **Prophet** using a final 30-day holdout period. It reports:
 
-## Key Findings
+- **MAE** — average absolute forecast error.
+- **RMSE** — penalizes larger forecast errors more heavily.
+- **MAPE** — percentage-based error where actual demand is non-zero.
 
-The current analysis identified these top SKUs by sales volume:
+Prophet is then retrained on the full available history to produce a 30-day future forecast with a prediction interval.
+
+## Current Analysis Findings
+
+The original notebook identified these top SKUs by sales volume:
 
 `23343`, `20713`, `23131`, `23084`, `23231`
 
-For the detailed forecast analysis of SKU **23343**, the notebook indicates:
+For the detailed analysis of SKU **23343**, the notebook indicates:
 
 - **Declining demand trend:** historical demand shows an overall downward movement.
 - **Seasonality:** recurring fluctuations are visible across the time series.
 - **Forecast implication:** the model continues the declining pattern while retaining seasonal variation.
 
 These findings can help inventory teams investigate whether declining demand is driven by product lifecycle, changing customer preferences, seasonality, or other commercial factors before adjusting replenishment decisions.
+
+> Model accuracy should be judged from the generated holdout metrics rather than from visual fit alone. The repository now includes an evaluation pipeline so future model changes can be compared consistently.
 
 ## Business Recommendations
 
@@ -123,9 +136,9 @@ Based on the current analysis, a business could:
 ## Tech Stack
 
 - **Python** — data preparation and forecasting workflow
-- **Pandas** — data manipulation and aggregation
+- **Pandas / NumPy** — data manipulation and metrics
 - **SQL Server** — source data storage
-- **SQLAlchemy** — database connectivity
+- **SQLAlchemy / PyPyODBC** — database connectivity
 - **Prophet** — time-series forecasting
 - **Matplotlib** — visualization
 - **Jupyter Notebook** — exploratory analysis and documentation
@@ -135,7 +148,8 @@ Based on the current analysis, a business could:
 ```text
 Demand-forecasting-project/
 │
-├── demand_forecasting.ipynb   # End-to-end analysis and forecasting notebook
+├── demand_forecasting.ipynb   # Original exploratory analysis and forecasting notebook
+├── forecasting_pipeline.py    # Reproducible pipeline with baseline + model evaluation
 ├── insertdata.py              # Excel-to-SQL Server ingestion utility
 ├── requirements.txt           # Python dependencies
 ├── .gitignore                 # Local data, credentials and generated files
@@ -175,7 +189,20 @@ source .venv/bin/activate
 pip install -r requirements.txt
 ```
 
-### 4. Run the notebook
+### 4. Run the reproducible forecasting pipeline
+
+Place a local dataset at `data/OnlineRetailNew.xlsx`, or point the pipeline to another CSV/Excel file using `ORDERS_FILE`.
+
+Windows PowerShell:
+
+```powershell
+$env:ORDERS_FILE="data/OnlineRetailNew.xlsx"
+python forecasting_pipeline.py
+```
+
+The pipeline writes model metrics, holdout predictions, daily demand, future forecasts, and a forecast chart to `outputs/`.
+
+### 5. Run the exploratory notebook
 
 ```bash
 jupyter notebook demand_forecasting.ipynb
@@ -213,6 +240,8 @@ This project showcases an analytics workflow beyond simply training a forecastin
 - SKU-level aggregation.
 - Exploratory data analysis.
 - Time-series modeling.
+- Baseline model comparison.
+- Holdout-based model evaluation.
 - Trend and seasonality interpretation.
 - Translating model output into inventory-planning recommendations.
 
@@ -220,12 +249,11 @@ This project showcases an analytics workflow beyond simply training a forecastin
 
 Potential next steps include:
 
-- Add formal train/test evaluation using MAE, RMSE, and MAPE.
-- Compare Prophet against a seasonal-naive baseline.
 - Forecast all eligible high-volume SKUs automatically.
-- Add confidence intervals and forecast accuracy monitoring.
+- Add forecast accuracy monitoring over time.
 - Incorporate promotions, holidays, and price changes as model features.
 - Add safety-stock and reorder-point calculations.
+- Add inventory-on-hand and supplier lead-time data.
 - Publish the results through a Power BI inventory-planning dashboard.
 
 ---
