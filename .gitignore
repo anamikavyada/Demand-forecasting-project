@@ -1,0 +1,25 @@
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+.venv/
+venv/
+env/
+
+# Jupyter
+.ipynb_checkpoints/
+
+# Local data / credentials
+*.xlsx
+*.xls
+*.csv
+.env
+.env.*
+
+# Local machine files
+.DS_Store
+Thumbs.db
+
+# Generated outputs
+outputs/
+plots/generated/
